@@ -117,7 +117,7 @@ export function processItem(
 
   // Extract server URL from request URL
   const server = extractServerObjectFromUrl(requestUrl, collectionVariableLookup)
-  if (server) {
+  if (server?.url) {
     serverUsage.push({
       serverUrl: server.url,
       server,
