@@ -9,7 +9,7 @@ import { processPostResponseScripts } from './post-response-scripts'
 import { processPreRequestScripts } from './pre-request-scripts'
 import { extractRequestBody } from './request-body'
 import { extractResponses } from './responses'
-import { extractPathFromUrl, extractPathParameterNames, extractServerFromUrl, normalizePath } from './urls'
+import { extractPathFromUrl, extractPathParameterNames, extractServerObjectFromUrl, normalizePath } from './urls'
 
 type HttpMethods = 'get' | 'put' | 'post' | 'delete' | 'options' | 'head' | 'patch' | 'trace'
 
@@ -18,9 +18,12 @@ type HttpMethods = 'get' | 'put' | 'post' | 'delete' | 'options' | 'head' | 'pat
  */
 export type ServerUsage = {
   serverUrl: string
+  server?: OpenAPIV3_1.ServerObject
   path: string
   method: HttpMethods
 }
+
+type CollectionVariableLookup = ReadonlyMap<string, string>
 
 function ensureRequestBodyContent(requestBody: OpenAPIV3_1.RequestBodyObject): void {
   const content = requestBody.content ?? {}
@@ -51,6 +54,7 @@ export function processItem(
   exampleName: string = 'default',
   parentTags: string[] = [],
   parentPath: string = '',
+  collectionVariableLookup: CollectionVariableLookup = new Map(),
 ): {
   paths: OpenAPIV3_1.PathsObject
   components: OpenAPIV3_1.ComponentsObject
@@ -63,7 +67,13 @@ export function processItem(
   if ('item' in item && Array.isArray(item.item)) {
     const newParentTags = item.name ? [...parentTags, item.name] : parentTags
     item.item.forEach((childItem) => {
-      const childResult = processItem(childItem, exampleName, newParentTags, `${parentPath}/${item.name || ''}`)
+      const childResult = processItem(
+        childItem,
+        exampleName,
+        newParentTags,
+        `${parentPath}/${item.name || ''}`,
+        collectionVariableLookup,
+      )
       // Merge child paths and components
       for (const [pathKey, pathItem] of Object.entries(childResult.paths)) {
         if (!paths[pathKey]) {
@@ -106,10 +116,11 @@ export function processItem(
   const normalizedPath = normalizePath(path)
 
   // Extract server URL from request URL
-  const serverUrl = extractServerFromUrl(requestUrl)
-  if (serverUrl) {
+  const server = extractServerObjectFromUrl(requestUrl, collectionVariableLookup)
+  if (server) {
     serverUsage.push({
-      serverUrl,
+      serverUrl: server.url,
+      server,
       path: normalizedPath,
       method,
     })
