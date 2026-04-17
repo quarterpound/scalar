@@ -3,6 +3,7 @@ import type { OpenAPIV3_1 } from '@scalar/openapi-types'
 import type { Item, ItemGroup } from '@/types'
 
 import { processAuth } from './auth'
+import { parseMediaType, pickAcceptMediaType, readHeader } from './header-utils'
 import { parseMdTable } from './markdown'
 import { extractParameters } from './parameters'
 import { processPostResponseScripts } from './post-response-scripts'
@@ -51,6 +52,7 @@ export function processItem(
   exampleName: string = 'default',
   parentTags: string[] = [],
   parentPath: string = '',
+  keepHeaders?: readonly string[],
 ): {
   paths: OpenAPIV3_1.PathsObject
   components: OpenAPIV3_1.ComponentsObject
@@ -63,7 +65,13 @@ export function processItem(
   if ('item' in item && Array.isArray(item.item)) {
     const newParentTags = item.name ? [...parentTags, item.name] : parentTags
     item.item.forEach((childItem) => {
-      const childResult = processItem(childItem, exampleName, newParentTags, `${parentPath}/${item.name || ''}`)
+      const childResult = processItem(
+        childItem,
+        exampleName,
+        newParentTags,
+        `${parentPath}/${item.name || ''}`,
+        keepHeaders,
+      )
       // Merge child paths and components
       for (const [pathKey, pathItem] of Object.entries(childResult.paths)) {
         if (!paths[pathKey]) {
@@ -128,11 +136,18 @@ export function processItem(
         ? request.description
         : (request.description?.content ?? '')
 
+  // Derive media-type signals from request headers before they are filtered out
+  // of `parameters[in=header]`. Content-Type drives the request body media type;
+  // Accept drives responses when no saved-response Content-Type is available.
+  const requestHeaders = typeof request === 'string' ? undefined : request.header
+  const contentType = parseMediaType(readHeader(requestHeaders, 'Content-Type'))
+  const acceptMediaType = pickAcceptMediaType(readHeader(requestHeaders, 'Accept'))
+
   const operationObject: OpenAPIV3_1.OperationObject = {
     tags: parentTags.length > 0 ? [parentTags.join(' > ')] : undefined,
     summary,
     description,
-    responses: extractResponses(response || [], item),
+    responses: extractResponses(response || [], item, acceptMediaType),
     parameters: [],
   }
 
@@ -155,7 +170,7 @@ export function processItem(
 
   // Extract parameters from the request (query, path, header)
   // This should always happen, regardless of whether a description exists
-  const extractedParameters = extractParameters(request, exampleName)
+  const extractedParameters = extractParameters(request, exampleName, keepHeaders)
 
   // Merge parameters, giving priority to those from the Markdown table if description exists
   const mergedParameters = new Map<string, OpenAPIV3_1.ParameterObject>()
@@ -211,7 +226,7 @@ export function processItem(
 
   // Allow request bodies for all methods (including GET) if body is present
   if (typeof request !== 'string' && request.body) {
-    const requestBody = extractRequestBody(request.body, exampleName)
+    const requestBody = extractRequestBody(request.body, exampleName, contentType)
     ensureRequestBodyContent(requestBody)
     // Only add requestBody if it has content
     if (requestBody.content && Object.keys(requestBody.content).length > 0) {

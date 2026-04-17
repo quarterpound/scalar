@@ -339,6 +339,13 @@ export type ConvertOptions = {
    * Root `info` and existing paths are preserved unless Postman adds or merges operations.
    */
   document?: OpenAPIV3_1.Document
+  /**
+   * Header keys (case-insensitive) to preserve as `parameters[in=header]` even
+   * if they match the built-in block-list of transport, content-negotiation, or
+   * auth headers (Accept, Content-Type, Authorization, Host, ...). Rarely needed —
+   * useful when an API intentionally documents a non-standard use of these names.
+   */
+  keepHeaders?: readonly string[]
 }
 
 /**
@@ -350,7 +357,7 @@ export function convert(
   postmanCollection: PostmanCollection | string,
   options: ConvertOptions = { mergeOperation: false },
 ): OpenAPIV3_1.Document {
-  const { requestIndexPaths, mergeOperation = false, document: baseDocument } = options
+  const { requestIndexPaths, mergeOperation = false, document: baseDocument, keepHeaders } = options
   const isMergingIntoBase = baseDocument !== undefined
   const collection = validateCollectionShape(parseCollectionInput(postmanCollection))
 
@@ -431,7 +438,7 @@ export function convert(
           paths: itemPaths,
           components: itemComponents,
           serverUsage,
-        } = processItem(node, DEFAULT_EXAMPLE_NAME, parentTags, '')
+        } = processItem(node, DEFAULT_EXAMPLE_NAME, parentTags, '', keepHeaders)
 
         allServerUsage.push(...serverUsage)
 
@@ -454,7 +461,11 @@ export function convert(
       assignTagsFromPostman(openapi, tags, isMergingIntoBase)
 
       collection.item.forEach((item) => {
-        const { paths: itemPaths, components: itemComponents, serverUsage } = processItem(item, DEFAULT_EXAMPLE_NAME)
+        const {
+          paths: itemPaths,
+          components: itemComponents,
+          serverUsage,
+        } = processItem(item, DEFAULT_EXAMPLE_NAME, [], '', keepHeaders)
 
         allServerUsage.push(...serverUsage)
 
