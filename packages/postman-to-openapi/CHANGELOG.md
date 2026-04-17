@@ -1,5 +1,11 @@
 # @scalar/postman-to-openapi
 
+## 0.6.3
+
+### Patch Changes
+
+- [#8887](https://github.com/scalar/scalar/pull/8887): fix: invalid json body handling and add root document for bulk operation selection
+
 ## 0.6.2
 
 ## 0.6.1
