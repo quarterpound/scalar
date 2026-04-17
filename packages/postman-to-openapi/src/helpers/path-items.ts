@@ -51,6 +51,7 @@ export function processItem(
   exampleName: string = 'default',
   parentTags: string[] = [],
   parentPath: string = '',
+  resolveTagName?: (segments: string[]) => string | undefined,
 ): {
   paths: OpenAPIV3_1.PathsObject
   components: OpenAPIV3_1.ComponentsObject
@@ -63,7 +64,13 @@ export function processItem(
   if ('item' in item && Array.isArray(item.item)) {
     const newParentTags = item.name ? [...parentTags, item.name] : parentTags
     item.item.forEach((childItem) => {
-      const childResult = processItem(childItem, exampleName, newParentTags, `${parentPath}/${item.name || ''}`)
+      const childResult = processItem(
+        childItem,
+        exampleName,
+        newParentTags,
+        `${parentPath}/${item.name || ''}`,
+        resolveTagName,
+      )
       // Merge child paths and components
       for (const [pathKey, pathItem] of Object.entries(childResult.paths)) {
         if (!paths[pathKey]) {
@@ -127,9 +134,11 @@ export function processItem(
       : typeof request.description === 'string'
         ? request.description
         : (request.description?.content ?? '')
+  const tagName =
+    parentTags.length > 0 ? (resolveTagName ? resolveTagName(parentTags) : parentTags.join(' > ')) : undefined
 
   const operationObject: OpenAPIV3_1.OperationObject = {
-    tags: parentTags.length > 0 ? [parentTags.join(' > ')] : undefined,
+    tags: tagName ? [tagName] : undefined,
     summary,
     description,
     responses: extractResponses(response || [], item),
